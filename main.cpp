@@ -136,7 +136,7 @@ public:
                 head->children = {ln,rn};
             }
             else{
-                for(int i=0;i<node->parent->children.size();i++){
+                for(int i=0;i<(int)node->parent->children.size();i++){
                     if(node==node->parent->children[i]){
                         node->parent->children[i] = ln;
                         node->parent->children.insert(node->parent->children.begin()+i+1,rn);
@@ -153,11 +153,115 @@ public:
         BNode* node = search(val);
         insertToNode(val,node);
     }
+    void delFromNode(int val,BNode* node){//delete function
+        int index = -1;
+        for(int i=0;i<(int)node->keys.size();i++){
+            if(node->keys[i]==val){
+                index = i;
+                break;
+            }
+        }
+        if(index==-1){
+            cout<<"Data not found"<<"\n";
+            return;
+        }
+        node->keys.erase(node->keys.begin()+index);
+        if((int)node->keys.size()>order/2-1){//no underflow
+            return;
+        }   
+        if(node->parent){
+            int childno;
+            for(int i=0;i<(int)node->parent->children.size();i++){// borrow or merge
+                if(node->parent->children[i]==node){
+                    childno = i;
+                    break;
+                }
+            }
+            if(childno-1>=0 && node->parent->children[childno-1]->keys.size()>order/2-1){//borrow from left
+                vector<int>& l = node->parent->children[childno-1]->keys;
+                node->keys.insert(node->keys.begin(),l[l.size()-1]);
+                node->parent->keys[childno-1]= l[l.size()-1];
+                l.pop_back();
+                if(!node->isLeaf){
+                    vector<BNode*>& lc = node->parent->children[childno-1]->children;
+                    node->children.insert(node->children.begin(),lc[lc.size()-1]);
+                    node->children[0]->parent = node;
+                    lc.pop_back();
+                }
+            }
+            else if(childno+1<node->parent->children.size() && node->parent->children[childno+1]->keys.size()>order/2-1){//borrow from right
+                vector<int>& r = node->parent->children[childno+1]->keys;
+                node->keys.push_back(r[0]);
+                r.erase(r.begin());
+                node->parent->keys[childno]=r[0];
+                if(!node->isLeaf){
+                    vector<BNode*>& rc = node->parent->children[childno+1]->children;
+                    node->children.push_back(rc[0]);
+                    node->children[node->children.size()-1]->parent = node;
+                    rc.erase(rc.begin());
+                }
+            }
+            else{//merge
+                if(childno>0){
+                    vector<int>& l = node->parent->children[childno-1]->keys;
+                    if(!node->isLeaf){
+                        l.push_back(node->parent->keys[childno-1]);
+                        vector<BNode*>& lc = node->parent->children[childno-1]->children;
+                        for(auto& it:node->children){
+                            it->parent = node->parent->children[childno-1];
+                        }
+                        lc.insert(lc.end(),node->children.begin(),node->children.end());
+                    }
+                    l.insert(l.end(),node->keys.begin(),node->keys.end());
+                    int newval = node->parent->keys[childno-1];
+                    BNode* newnode = node->parent;
+                    delete node;
+                    newnode->children.erase(newnode->children.begin()+childno);
+                    delFromNode(newval,newnode);
+                }
+                else if(childno<node->parent->children.size()-1){
+                    vector<int>& r = node->parent->children[childno+1]->keys;
+                    if(!node->isLeaf){
+                        node->keys.push_back(node->parent->keys[childno]);
+                        vector<BNode*>& rc = node->parent->children[childno+1]->children;
+                        for(auto& it:rc){
+                            it->parent = node;
+                        }
+                        node->children.insert(node->children.end(),rc.begin(),rc.end());
+                    }
+                    node->keys.insert(node->keys.end(),r.begin(),r.end());
+                    int newval = node->parent->keys[childno];
+                    BNode* newnode = node->parent;
+                    delete node->parent->children[childno+1];
+                    newnode->children.erase(newnode->children.begin()+childno+1);
+                    delFromNode(newval,newnode);
+                }
+            }
+        }
+        else{
+            if(node->children.size()==1){
+                root = node->children[0];
+                root->parent = nullptr;
+                delete node;
+            }
+            else{
+                //tree is empty, leave root as empty leaf
+            }
+        }
+    }
+    void del(int val){
+        BNode* node = search(val);
+        if(!node){
+            cout<<"Data not found"<<"\n";
+            return;
+        }
+        delFromNode(val, node);
+    }
 };
 
 int main() {
     BPlusTree tree;
-    for(int i=0;i<10000;i++){
+    for(int i=0;i<1000;i++){
         tree.insert(i);
     }
     tree.print(tree.getRoot());
